@@ -1,0 +1,52 @@
+name: Publish verified Freefall 1.03
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.03.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: freefall-release-v1.03
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve exact verified 1.03 test artifact
+        shell: bash
+        run: |
+          test "$(gh api "repos/$GH_REPO/actions/runs/52951997754" --jq '.conclusion')" = success
+          test "$(gh api "repos/$GH_REPO/actions/artifacts/18324289052" --jq '.workflow_run.head_sha')" = a156e1f4c43e0d1e26fbe40aec18692713705a71
+          test "$(gh api "repos/$GH_REPO/actions/artifacts/18324289052" --jq '.digest')" = sha256:aa9d3fa03e9feaf63326e230be2d80e0008c7ded2e110a20568ad2a49ce03a1d
+          gh run download 52951997754 --repo "$GH_REPO" --name Freefall-1.03-Android16-ARM --dir dist
+          cd dist
+          test -s Freefall-1.03.apk
+          sha256sum -c Freefall-1.03.apk.sha256
+
+      - name: Publish prerelease and APK assets
+        shell: bash
+        run: |
+          if gh release view v1.03 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release v1.03 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create v1.03 \
+            dist/Freefall-1.03.apk \
+            dist/Freefall-1.03.apk.sha256 \
+            dist/LICENSE dist/PRIVACY.md \
+            --repo "$GH_REPO" \
+            --target a156e1f4c43e0d1e26fbe40aec18692713705a71 \
+            --title "Freefall 1.03 — Voice & floating UI" \
+            --prerelease \
+            --notes "Voice and floating UI test build from the verified CI artifact. Custom wake phrases without Hey, recording source recovery, offline spoken replies and a reply voice test. Wake-phrase tests passed. Supports arm64-v8a and armeabi-v7a; targets API 36. APK signing and 16 KB native-library alignment checks passed. Debug-signed test APK; signature may differ from previous installations. Back up settings before uninstalling an incompatible earlier build. Microphone recognition, actual playback and floating UI still require real-device testing. Upstream Freefall by MufasaXz (MIT); bundled dependencies retain their own licenses. Exact build source: https://github.com/iamking-igris/Freefall/tree/a156e1f4c43e0d1e26fbe40aec18692713705a71."
