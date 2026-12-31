@@ -28,7 +28,7 @@ internal class MicMeter(context: Context, private val state: TextView) : View(co
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
                     PackageManager.PERMISSION_GRANTED -> "Mic permission needed"
                 session?.micBlocked == true -> "Mic muted or busy"
-                live -> "Mic on · Say “Hey ${sky.wake}”"
+                live -> "Mic on · Say “${Commands.wakePrompt(sky.wake)}”"
                 session?.listening == true -> "Preparing the mic"
                 else -> "Hands-free voice is off"
             }

@@ -24,7 +24,8 @@ internal class AgentRun(
     readyStrip: AgentStrip? = null,
     private val previous: PreviousExchange? = null,
     private val call: LiveConversation.Delegation? = null,
-    private val voiceSource: SelectionSource? = null
+    private val voiceSource: SelectionSource? = null,
+    private val spokenRequest: Boolean = false
 ) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val tree get() = service.tree
@@ -539,12 +540,15 @@ internal class AgentRun(
         val origin = source ?: return fail(R.string.agent_focus)
         fun show(placement: AgentScreen?) {
             if (call != null) return finish(action.text, PipMood.DONE)
-            present(continueVoice = true) {
-                answer.show(action, placement) { next ->
+            // A spoken reply and an automatically reopened microphone must not overlap.
+            present(continueVoice = !spokenRequest) {
+                val shown = answer.show(action, placement) { next ->
                     model.inUse && service.agentScreenAccess == consent &&
                         (!vision || service.agentVision) && (!live || service.agentLive) &&
                         service.beginAgent(next, model.following(), origin.windowId, previous = PreviousExchange(goal, action.text))
                 }
+                if (shown && spokenRequest && service.promptUnlocked()) BluControl.replyVoice?.invoke(action.text)
+                shown
             }
         }
         if (observed == null) {
@@ -1457,12 +1461,13 @@ internal class AgentRun(
         if (!keepCursor) service.clearCursor()
         ink.clear()
         if (call != null) return call.finished(message, mood, if (keepCursor) source?.windowId else null)
+        if (spokenRequest && service.promptUnlocked()) BluControl.replyVoice?.invoke(message)
         val state = when (mood) {
             PipMood.DONE -> R.string.agent_done
             PipMood.PAUSED -> R.string.agent_handed_off
             else -> R.string.agent_stopped
         }
-        val resuming = (mood == PipMood.DONE || verifiedLaunch) &&
+        val resuming = !spokenRequest && (mood == PipMood.DONE || verifiedLaunch) &&
             source?.let { service.queueVoiceFollowUp(this, it) } == true
         if (!resuming) service.endVoiceFollowUp()
         strip.update(mood, text(if (resuming) R.string.pip_follow_up_soon else state), message,
@@ -1489,6 +1494,7 @@ internal class AgentRun(
     }
 
     override fun close() {
+        if (spokenRequest) BluControl.stopReplyVoice?.invoke()
         stop()
         source = null
         answer.close()

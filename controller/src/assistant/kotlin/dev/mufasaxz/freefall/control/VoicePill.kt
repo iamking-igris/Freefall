@@ -29,9 +29,9 @@ internal fun LinearLayout.pillSurface(compact: Boolean = false) {
     val side = if (compact) (10 * density).roundToInt() else 0
     val inset = if (compact) (8 * density).roundToInt() else (2 * density).roundToInt()
     val glass = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        intArrayOf(0xFF302E47.toInt(), context.getColor(R.color.pip_night))).apply {
+        intArrayOf(0xFF22364B.toInt(), 0xFF0B1020.toInt())).apply {
         cornerRadius = 48 * density
-        setStroke((0.8f * density).roundToInt().coerceAtLeast(1), context.getColor(R.color.pip_night_stroke))
+        setStroke((0.8f * density).roundToInt().coerceAtLeast(1), 0xFF567E9D.toInt())
     }
     background = InsetDrawable(glass, side, inset, side, inset)
     setPadding(0, 0, 0, 0)
@@ -210,8 +210,8 @@ internal class VoicePill(context: Context) : LinearLayout(context), LocalVoice.F
         mascot.visibility = if (showLogo) VISIBLE else GONE
         settings.visibility = if (options != null) VISIBLE else GONE
         meter.spinner = starting
-        meter.visibility = if (starting || stage == Stage.TALK) VISIBLE else GONE
-        if (starting || stage == Stage.TALK) meter.invalidate()
+        meter.visibility = if (starting || stage == Stage.TALK || compact) VISIBLE else GONE
+        if (starting || stage == Stage.TALK || compact) meter.invalidate()
         stop.setImageResource(R.drawable.pill_stop)
         stop.scaleType = ImageView.ScaleType.FIT_CENTER
         // Keep 48 dp touch targets around the smaller visible listening control.
@@ -223,7 +223,7 @@ internal class VoicePill(context: Context) : LinearLayout(context), LocalVoice.F
         } else {
             stop.setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        val width = if (compact) message.paint.measureText(message.text.toString()).roundToInt() + dp(71)
+        val width = if (compact) message.paint.measureText(message.text.toString()).roundToInt() + dp(91)
             else MATCH_PARENT
         preferredWidth = if (compact) maxOf(width, dp(144)) else expandedWidth
         capsule.layoutParams = LayoutParams(width, WRAP_CONTENT)

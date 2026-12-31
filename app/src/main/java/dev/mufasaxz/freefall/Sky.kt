@@ -34,6 +34,7 @@ class Sky : Application() {
                     if (intent.action == Intent.ACTION_SCREEN_OFF) {
                         muse.stop()
                         ui?.endSpeech()
+                        stopOverlaySpeech()
                         activityLog.clear()
                         engine.forgetOnLock()
                     }
@@ -159,6 +160,7 @@ class Sky : Application() {
                 if (
                     unlocked && (guide || localArt || Commands.clean(text) == "clear" || workflow)
                 ) {
+                    overlaySpoken = spoken
                     engine.run(raw, voiceFirst = raw.takeIf { spoken })
                     true
                 } else false
@@ -171,7 +173,12 @@ class Sky : Application() {
                 tap.start()
                 tap::stop
             }
+            dev.mufasaxz.freefall.control.BluControl.replyVoice = { words ->
+                speakOverlay(words)
+            }
+            dev.mufasaxz.freefall.control.BluControl.stopReplyVoice = { stopOverlaySpeech() }
             dev.mufasaxz.freefall.control.BluControl.microphoneChanged = {
+                if (it) stopOverlaySpeech()
                 session?.bluMicrophone(it)
             }
         }
@@ -344,9 +351,24 @@ class Sky : Application() {
     /** Set while a live conversation is open. */
     internal var live: LiveChat? = null
 
+    private var overlayVoice: Replies? = null
+    private var overlaySpoken = false
+
+    private fun speakOverlay(words: String) {
+        if (!unlocked || words.isBlank()) return
+        session?.silence()
+        val voice = overlayVoice ?: Replies(this).also { overlayVoice = it; it.start() }
+        voice.say(words, allowCloud = false)
+    }
+
+    private fun stopOverlaySpeech() {
+        overlaySpoken = false
+        overlayVoice?.stop()
+    }
+
     /** Blu’s recorded or phone voice is playing. */
     val speaking
-        get() = session?.speaking == true
+        get() = session?.speaking == true || overlayVoice?.speaking == true
 
     var active = false
     @Volatile var level = 0f
@@ -398,16 +420,21 @@ class Sky : Application() {
         val passed = phrase && live?.told(english) == true
         if (passed || phrase && !Aloud.needed(english)) {
             // The spoken turn is over, even though the answer is only shown.
+            overlaySpoken = false
             ui?.answerVoice("")
             if (ui == null && unlocked) if (Aloud.needed(english)) screen?.feedback(text) else screen?.done(text)
             return
         }
-        if (session?.speaks == true) session?.talk(text, allowCloud, english.takeIf { phrase })
+        if (overlaySpoken) {
+            overlaySpoken = false
+            speakOverlay(text)
+        } else if (session?.speaks == true) session?.talk(text, allowCloud, english.takeIf { phrase })
         else ui?.answerVoice(text, allowCloud, english.takeIf { phrase })
         if (ui == null && unlocked) screen?.feedback(text)
     }
 
     fun finishSession() {
+        stopOverlaySpeech()
         if (Build.VERSION.SDK_INT >= 31) dev.mufasaxz.freefall.control.BluControl.stop()
         drawing.clear()
         screen?.stopEffects()
@@ -653,7 +680,6 @@ class Session : Service() {
                         captureName.collectLatest { lease ->
                             if (lease == null) return@collectLatest
                             val name = lease.name
-                            val silence = SilentStream()
                             var retry = 0
                             while (isActive) {
                                 try {
@@ -680,9 +706,11 @@ class Session : Service() {
                                                 if (available && invokeWhenReady) invokeVoice()
                                             }
                                         },
-                                        { replies.speaking },
+                                        { sky.speaking },
                                         { inputVersion },
-                                        silence,
+                                        SilentStream(),
+                                        if (retry % 2 == 0) android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION
+                                        else android.media.MediaRecorder.AudioSource.MIC,
                                         { frame, audio ->
                                             if (captureName.value === lease) hear(frame, audio)
                                         },
@@ -842,9 +870,14 @@ class Session : Service() {
         // The wake phrase gives up the microphone first.
         dev.mufasaxz.freefall.control.CloudVoice.microphone(next, true)
         sky.live = next
+        try {
+            notification()
+        } catch (_: SecurityException) {
+            next.end("Android did not allow microphone access. Open Freefall and try again.")
+            return
+        }
         if (!next.start()) return next.end("Live conversation is unavailable.")
         sky.active = true
-        notification()
         next.listen()
         sky.syncStatus()
         sky.update()
@@ -910,10 +943,10 @@ class Session : Service() {
         if (text in Commands.stop) {
             if (Build.VERSION.SDK_INT >= 31) dev.mufasaxz.freefall.control.BluControl.stop()
             pause()
-            sky.show("Paused · say ${sky.wake} to resume.")
+            sky.show("Paused · say ${Commands.wakePrompt(sky.wake)} to resume.")
             return
         }
-        if (replies.speaking) return
+        if (sky.speaking) return
         if (text == null) {
             if (!partial && preview) {
                 preview = false

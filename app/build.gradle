@@ -7,8 +7,8 @@ android {
         minSdk 29
         missingDimensionStrategy 'interaction', 'control'
         targetSdk 36
-        versionCode = 19
-        versionName '1.02'
+        versionCode = 20
+        versionName '1.03'
         // Keep the upstream universal build as the default. Physical ARM phones can use
         // a smaller compatibility APK without removing any ARM native features.
         ndk {
