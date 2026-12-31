@@ -31,7 +31,8 @@ internal sealed interface WakeCommand {
                 previous = entry.end
             }
             fun begins(s: String, prefix: String) = s == prefix || s.startsWith("$prefix ")
-            val custom = "hey " + Commands.clean(name)
+            val custom = Commands.clean(name)
+            val optionalHey = "hey $custom"
             val prefix =
                 when {
                     Commands.acceptsBlu(name) &&
@@ -40,7 +41,9 @@ internal sealed interface WakeCommand {
                     Commands.isDefaultWake(name) &&
                         begins(words, "hey free fall") &&
                         begins(key, "hey free fall") -> 3
-                    !Commands.acceptsBlu(name) && name.isNotBlank() && begins(words, custom) ->
+                    !Commands.acceptsBlu(name) && custom.isNotBlank() && begins(words, optionalHey) ->
+                        optionalHey.split(" ").size
+                    !Commands.acceptsBlu(name) && custom.isNotBlank() && begins(words, custom) ->
                         custom.split(" ").size
                     nextCommand &&
                         !words.startsWith("hey ") &&

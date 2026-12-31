@@ -318,6 +318,8 @@ object Commands {
 
     fun isDefaultWake(name: String) = clean(name) in wakeNames
 
+    fun wakePrompt(name: String) = if (acceptsBlu(name)) "Hey $name" else name
+
     fun acceptsBlu(name: String) = isDefaultWake(name) || clean(name) in setOf("blu", "blue")
 
     fun verifiedBluGreeting(first: String, second: String?, name: String, key: String = "") =

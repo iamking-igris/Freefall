@@ -56,7 +56,7 @@ internal class VoiceTap(
                     if (sky.session?.listening == true) delay(90)
                     val audio =
                         withContext(Dispatchers.IO) {
-                            val raw = record()
+                            val raw = recordWithFallback()
                             SpeechClip.prepare(raw).also {
                                 if (it !== raw) raw.fill(0)
                                 clip = it
@@ -128,7 +128,20 @@ internal class VoiceTap(
         }
     }
 
-    private suspend fun record(): ShortArray {
+    private class RecorderUnavailable : IllegalStateException()
+
+    private suspend fun recordWithFallback(): ShortArray {
+        return try {
+            record(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+        } catch (e: RecorderUnavailable) {
+            currentCoroutineContext().ensureActive()
+            check(sky.unlocked && client.validRecording())
+            check(!sky.getSystemService(AudioManager::class.java).isMicrophoneMute)
+            record(MediaRecorder.AudioSource.MIC)
+        }
+    }
+
+    private suspend fun record(source: Int): ShortArray {
         check(
             sky.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
@@ -142,7 +155,7 @@ internal class VoiceTap(
         check(bytes > 0)
         val mic =
             AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                source,
                 16000,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
@@ -155,9 +168,15 @@ internal class VoiceTap(
         var quiet = 0
         var streamed = 0
         try {
-            mic.startRecording()
-            check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-            withContext(Dispatchers.Main) { listener?.ready() ?: sky.show("Listening…") }
+            if (mic.state != AudioRecord.STATE_INITIALIZED) throw RecorderUnavailable()
+            try {
+                mic.startRecording()
+            } catch (e: IllegalStateException) {
+                throw RecorderUnavailable()
+            }
+            if (mic.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw RecorderUnavailable()
+            var announced = false
+            val silence = SilentStream()
             var last = android.os.SystemClock.elapsedRealtime()
             while (size < data.size) {
                 currentCoroutineContext().ensureActive()
@@ -173,15 +192,30 @@ internal class VoiceTap(
                         AudioRecord.READ_NON_BLOCKING,
                     )
                 val now = android.os.SystemClock.elapsedRealtime()
-                check(n >= 0 && client.validRecording())
+                check(client.validRecording() && sky.unlocked)
+                if (n < 0) {
+                    if (size == 0) throw RecorderUnavailable()
+                    error("Microphone stopped")
+                }
                 if (n == 0) {
-                    check(now - last < 2300)
+                    if (now - last >= 2300) {
+                        if (size == 0) throw RecorderUnavailable()
+                        error("Microphone stopped")
+                    }
                     delay(18)
                     continue
                 }
                 last = now
                 var energy = 0L
                 for (i in size until size + n) energy += data[i] * data[i]
+                val muted = mic.activeRecordingConfiguration?.isClientSilenced == true ||
+                    sky.getSystemService(AudioManager::class.java).isMicrophoneMute
+                if (muted) throw CloudVoice.Failure("Microphone is muted or busy. Check Android microphone access.")
+                if (size <= 48000 && silence.restart(energy, n, false)) throw RecorderUnavailable()
+                if (!announced) {
+                    announced = true
+                    withContext(Dispatchers.Main) { listener?.ready() ?: sky.show("Listening…") }
+                }
                 val rms = sqrt(energy.toDouble() / n)
                 val level = (rms / 1800).toFloat().coerceIn(0f, 1f)
                 sky.level = level
@@ -189,7 +223,8 @@ internal class VoiceTap(
                 val fallback = gate.end(rms, n)
                 val end =
                     try {
-                        frames?.end(data, size, n) ?: fallback
+                        val vadEnd = frames?.end(data, size, n)
+                        vadEnd == true || (frames?.speech != true && fallback)
                     } catch (_: Exception) {
                         frames?.close()
                         frames = null

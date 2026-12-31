@@ -185,7 +185,7 @@ class ControlService : AccessibilityService() {
     internal fun beginAgent(
         text: String, model: ModelSession, originWindow: Int?, listening: ListeningState? = null,
         previous: PreviousExchange? = null, call: LiveConversation.Delegation? = null,
-        voiceSource: SelectionSource? = null
+        voiceSource: SelectionSource? = null, spokenRequest: Boolean = false
     ): Boolean {
         if (getSharedPreferences("setup",0).getBoolean("guide",false)) return false
         if (connected !== this || handle == null || model !== ModelSession.tasks) return false
@@ -202,7 +202,7 @@ class ControlService : AccessibilityService() {
         collapse()
         return try {
             handle?.visibility = View.GONE
-            val run = AgentRun(this, manager, model, text.trim(), originWindow, listening, strip, previous, call, voiceSource)
+            val run = AgentRun(this, manager, model, text.trim(), originWindow, listening, strip, previous, call, voiceSource, spokenRequest)
             agent = run
             run.start()
             true
@@ -408,6 +408,7 @@ class ControlService : AccessibilityService() {
     }
 
     internal fun hide() {
+        BluControl.stopReplyVoice?.invoke()
         dropTarget?.release(false)
         dropTarget = null
         LiveCallService.stop()

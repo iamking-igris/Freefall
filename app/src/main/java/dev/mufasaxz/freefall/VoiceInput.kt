@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.MediaRecorder
 import kotlin.math.sqrt
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -102,6 +101,7 @@ object VoiceInput {
         speaking: () -> Boolean,
         version: () -> Int,
         silence: SilentStream,
+        source: Int,
         heard: (Transcript, UtteranceBuffer) -> Unit,
     ) {
         check(
@@ -120,7 +120,7 @@ object VoiceInput {
         VoiceDecoder(model, name, indian).use { decoder ->
             val mic =
                 AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    source,
                     16000,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -128,6 +128,7 @@ object VoiceInput {
                 )
             try {
                 currentCoroutineContext().ensureActive()
+                check(mic.state == AudioRecord.STATE_INITIALIZED)
                 mic.startRecording()
                 check(mic.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 var silenced: Boolean? = null
@@ -150,7 +151,8 @@ object VoiceInput {
                     lastSamples = now
                     currentCoroutineContext().ensureActive()
                     if (checks++ % 6 == 0) {
-                        val blocked = mic.activeRecordingConfiguration?.isClientSilenced == true
+                        val blocked = mic.activeRecordingConfiguration?.isClientSilenced == true ||
+                            context.getSystemService(android.media.AudioManager::class.java).isMicrophoneMute
                         if (blocked != silenced) {
                             silenced = blocked
                             withContext(Dispatchers.Main) { state(!blocked) }

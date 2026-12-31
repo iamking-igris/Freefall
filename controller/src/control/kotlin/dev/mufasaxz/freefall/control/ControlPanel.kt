@@ -653,7 +653,7 @@ internal class ControlPanel(
         if (!withModel && model != null && useAgent.isChecked && parseCommand(text) != Command.Stop) {
             val window = runner.windowId
             val stream = endFeed(text)
-            if (window == null || ModelSession.tasks !== model || !service.beginAgent(text, model, window, stream, voiceSource = followUpWindow.takeIf { fromVoiceFollowUp })) {
+            if (window == null || ModelSession.tasks !== model || !service.beginAgent(text, model, window, stream, voiceSource = followUpWindow.takeIf { fromVoiceFollowUp }, spokenRequest = spoken != null)) {
                 stream?.cancel()
                 service.endVoiceFollowUp()
                 service.watchContent(false)

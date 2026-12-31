@@ -930,9 +930,14 @@ class Main : ComponentActivity() {
         request(listOf(RECORD_AUDIO) + notifications()) {
             if (granted(RECORD_AUDIO)) {
                 prefs.edit().putBoolean("handsFree", true).apply()
-                startForegroundService(
-                    Intent(this, Session::class.java).setAction(if (invoke) "invoke" else "voice")
-                )
+                runCatching {
+                    startForegroundService(
+                        Intent(this, Session::class.java).setAction(if (invoke) "invoke" else "voice")
+                    )
+                }.onFailure {
+                    prefs.edit().putBoolean("handsFree", false).apply()
+                    sky.show("Could not start listening. Keep Freefall open and check microphone access.")
+                }
             } else sky.show("Allow microphone access in Settings to use voice.")
         }
     }
@@ -1587,7 +1592,7 @@ class Main : ComponentActivity() {
                 acting -> "Working…"
                 example != null && !waiting -> if (sky.guide) "Guide mode" else "Do it for me"
                 waiting -> "Listening…"
-                ready -> "Say “Hey ${sky.wake}”"
+                ready -> "Say “${Commands.wakePrompt(sky.wake)}”"
                 live -> "Getting ready…"
                 else -> "What can I\nhelp with?"
             }
@@ -1773,9 +1778,9 @@ class Main : ComponentActivity() {
             "names" -> {
                 nav("Settings") { showPage("settings") }
                 title("Names")
-                tag("WAKE NAME")
-                val wake = field("Try Nova", sky.wake, 28)
-                text("Try “Blu” or keep “Freefall” to use both “Hey Blu” and “Hey Freefall”.")
+                tag("WAKE PHRASE")
+                val wake = field("Try Arise", sky.wake, 28)
+                text("Choose a custom phrase like “Arise”. Say it on its own, with no “Hey” required. The built-in Blu and Freefall names still support their original greetings.")
                 tag("THIS PHONE")
                 val name = field("Name this phone", sky.savedName, 24)
                 text("Give each phone a different name, like Main Phone or Second Phone.")
@@ -2171,7 +2176,7 @@ class Main : ComponentActivity() {
         }
         val wake = if (Commands.isDefaultWake(sky.wake)) "Blu" else sky.wake
         tag("HANDS-FREE VOICE")
-        text("Say “Hey $wake” in any app. Listening pauses on lock.", 16, fg)
+        text("Say “${Commands.wakePrompt(wake)}” in any app. Listening pauses on lock.", 16, fg)
         text("Needs mic access and up to 168 MB once.", 14)
         if (first) space()
         val feedback = text("", 14, accent, 0).apply { visibility = View.GONE }
@@ -3327,7 +3332,7 @@ class Main : ComponentActivity() {
     }
 
     private fun liveSwitch(explained: String) {
-        switchRow("Live conversation", prefs.getBoolean("liveTalk", true)) {
+        switchRow("Live conversation", prefs.getBoolean("liveTalk", false)) {
             prefs.edit().putBoolean("liveTalk", it).apply()
             if (!it) sky.live?.end()
         }
@@ -3338,7 +3343,7 @@ class Main : ComponentActivity() {
         aiAvailable &&
             page == "home" &&
             !sky.muse.preferred &&
-            prefs.getBoolean("liveTalk", true) &&
+            prefs.getBoolean("liveTalk", false) &&
             SystemClock.elapsedRealtime() >= liveRest &&
             (CloudVoice().talks || LiveChat.phone(sky) != null)
 
@@ -4707,6 +4712,10 @@ class Main : ComponentActivity() {
                 }
             add(strip, gap = 16)
             meter?.refresh()
+            button("Test reply voice") {
+                playAnswer("Voice is ready. Say ${Commands.wakePrompt(sky.wake)} when hands-free listening is on.", false)
+            }
+            text("Speak while the microphone meter is active. If the bars do not move, check Android’s microphone access.")
             val behavior = section("SPEECH")
             val voice = behavior
             voice.setting(R.drawable.mic, "Language", accentLabel()) { chooseAccent() }
@@ -5419,7 +5428,7 @@ class Main : ComponentActivity() {
         nav("Settings") { showPage("settings") }
         title("Try saying")
         text(
-            "Start with “Hey ${sky.wake}”. You have ${if(prefs.getBoolean("followUp",true))45 else 12} seconds for follow-ups. Say “stop” to interrupt or “end session” to turn off voice and links."
+            "Start with “${Commands.wakePrompt(sky.wake)}”. You have ${if(prefs.getBoolean("followUp",true))45 else 12} seconds for follow-ups. Say “stop” to interrupt or “end session” to turn off voice and links."
         )
         if (Commands.isDefaultWake(sky.wake)) text("You can also say “Hey Blu”.")
         tag("DRIVE & GUIDE")

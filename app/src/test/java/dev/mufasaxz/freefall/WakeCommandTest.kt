@@ -33,6 +33,20 @@ class WakeCommandTest {
     }
 
     @Test
+    fun customWakeWorksWithoutHey() {
+        assertEquals("Arise", Commands.wakePrompt("Arise"))
+        assertEquals("Hey Freefall", Commands.wakePrompt("Freefall"))
+        assertEquals(WakeCommand.Greeting, request(frame("arise", ""), "Arise"))
+        val bare = frame("arise what time is it", "")
+        val result = request(bare, "Arise") as WakeCommand.Speech
+        assertEquals(bare.timing.first().end, result.start)
+        assertTrue(request(frame("hey arise open notes", ""), "Arise") is WakeCommand.Speech)
+        assertNull(request(frame("please arise open notes", ""), "Arise"))
+        assertNull(request(frame("arises open notes", ""), "Arise"))
+        assertNull(request(frame("arise open notes", "", .75), "Arise"))
+    }
+
+    @Test
     fun allowUnknownNamesOnlyAfterAStrongWakeAndExplicitAction() {
         assertTrue(request(frame("hey blue search [unk] on instagram")) is WakeCommand.Speech)
         assertTrue(request(frame("hey blue record a video")) is WakeCommand.Speech)

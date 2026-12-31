@@ -108,6 +108,23 @@ internal class PipButton(context: Context) : ImageButton(context) {
         brush.style = Paint.Style.STROKE
         brush.strokeWidth = density
         brush.color = mood.accent
+        val radius = half * .86f
+        brush.style = Paint.Style.FILL
+        brush.shader = RadialGradient(x - half * .24f, y - half * .30f, half * 1.55f,
+            intArrayOf(0xFF31445C.toInt(), 0xFF151D31.toInt(), 0xFF080B15.toInt()),
+            floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        brush.alpha = 255
+        canvas.drawCircle(x, y, radius, brush)
+        brush.shader = null
+        brush.style = Paint.Style.STROKE
+        brush.color = mood.accent
+        brush.alpha = if (mood == PipMood.IDLE) 150 else 215
+        brush.strokeWidth = density * 1.4f
+        canvas.drawCircle(x, y, radius, brush)
+        brush.strokeWidth = density
+        brush.alpha = 65
+        canvas.drawCircle(x, y, half * .78f, brush)
+        brush.alpha = 255
         when (mood) {
             PipMood.IDLE -> {
                 val drift = (elapsed + 4800L) % 24000L
@@ -198,7 +215,7 @@ internal class PipButton(context: Context) : ImageButton(context) {
             val t = elapsed / 280f
             pose.blend(previousPose, 1f - t * t * (3f - 2f * t))
         }
-        blu.draw(canvas, x, y, half * 1.75f)
+        blu.draw(canvas, x, y, half * 1.53f)
         canvas.restoreToCount(saved)
         if (stopping) stopBadge(canvas)
         removeCallbacks(redraw)

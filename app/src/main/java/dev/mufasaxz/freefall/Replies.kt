@@ -58,7 +58,7 @@ class Replies(private val sky: Sky) {
             } ?: return false
         voice.setAudioAttributes(
             AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
         )
@@ -231,6 +231,7 @@ class Replies(private val sky: Sky) {
                         val key = "$voice|$words"
                         val samples = cache[key] ?: client.synthesize(words).also { cache[key] = it }
                         run {
+                            check(id == turn && client.maySpeak() && sky.unlocked)
                             if (id == turn && client.maySpeak() && sky.unlocked) {
                                 val rate = CloudVoice.SPEECH_RATE_HZ
                                 val ultron = voice == Persona.ULTRON.id
@@ -246,7 +247,7 @@ class Replies(private val sky: Sky) {
                     speech = null
                     busy = false
                     guardedUntil = SystemClock.elapsedRealtime() + 250
-                    if (!played && sky.unlocked && !closed && client.maySpeak()) otherwise()
+                    if (!played && sky.unlocked && !closed) otherwise()
                 }
             }
         }
@@ -376,8 +377,12 @@ class Replies(private val sky: Sky) {
                 if (id == turn) {
                     busy = false
                     guardedUntil = SystemClock.elapsedRealtime() + 250
-                    if (!ok && ready && sky.unlocked)
-                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "freefall")
+                    if (!ok && sky.unlocked) {
+                        val retried = ready && tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "freefall") == TextToSpeech.SUCCESS
+                        if (!retried) android.widget.Toast.makeText(sky,
+                            "No offline reply voice available. Install an English voice in Android text-to-speech settings.",
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
@@ -412,7 +417,7 @@ class Replies(private val sky: Sky) {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                         .build()
                 )
