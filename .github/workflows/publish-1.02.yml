@@ -1,0 +1,49 @@
+name: Publish verified Freefall 1.02
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-1.02.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: freefall-release-v1.02
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve exact verified 1.02 test artifact
+        shell: bash
+        run: |
+          gh run download 52945544433 --repo "$GH_REPO" --name Freefall-1.02-Android16-ARM --dir dist
+          cd dist
+          echo "57eea2e796fdda001ad19de8ed085acd5c604df5cf170fdc0f13e3dc654c1b5c  Freefall-1.02.apk" | sha256sum -c -
+          sha256sum -c Freefall-1.02.apk.sha256
+
+      - name: Publish prerelease and APK assets
+        shell: bash
+        run: |
+          if gh release view v1.02 --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release v1.02 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create v1.02 \
+            dist/Freefall-1.02.apk \
+            dist/Freefall-1.02.apk.sha256 \
+            dist/LICENSE dist/PRIVACY.md \
+            --repo "$GH_REPO" \
+            --target 4645f32254bd6339b97b4201d1466039b798121c \
+            --title "Freefall 1.02 — Android 16 ARM test" \
+            --prerelease \
+            --notes "Fresh Android 16 compatibility test build from the verified CI artifact. Supports arm64-v8a and armeabi-v7a; targets API 36. APK signing and 16 KB native-library alignment checks passed. This debug-signed APK cannot update the original developer's signed release. Installation compatibility on individual phones is not yet independently confirmed. Upstream Freefall by MufasaXz (MIT); bundled dependencies retain their own licenses. Exact build source: https://github.com/iamking-igris/Freefall/tree/4645f32254bd6339b97b4201d1466039b798121c."
