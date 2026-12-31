@@ -1,0 +1,81 @@
+name: Android 16 compatibility APK
+
+on:
+  push:
+    branches: [main, android16-compat]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freefall-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Freefall
+        uses: actions/checkout@v4
+
+      - name: Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK and native compiler
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null
+          set -o pipefail
+          sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "platform-tools"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          command -v cmake
+          command -v ninja
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Download and verify upstream speech dependencies
+        run: bash scripts/model.sh
+
+      - name: Compile and sign ARM test APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 --console=plain \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -PfreefallArmOnly=true :app:assembleDebug
+
+      - name: Verify Android 16 APK
+        shell: bash
+        run: |
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$bt/apksigner" verify --verbose "$apk"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          "$bt/aapt" dump badging "$apk" | tee apk-badging.txt
+          grep -q "sdkVersion:'29'" apk-badging.txt
+          grep -q "targetSdkVersion:'36'" apk-badging.txt
+          grep -q "package: name='dev.mufasaxz.skydive'" apk-badging.txt
+          python3 scripts/verify-arm-apk.py "$apk"
+          mkdir -p dist
+          cp "$apk" dist/Freefall-Android16-ARM-debug.apk
+          cp LICENSE PRIVACY.md apk-badging.txt dist/
+          (
+            cd dist
+            sha256sum Freefall-Android16-ARM-debug.apk > Freefall-Android16-ARM-debug.apk.sha256
+          )
+
+      - name: Upload installable test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Freefall-Android16-ARM-debug
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
